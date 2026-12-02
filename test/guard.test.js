@@ -44,7 +44,7 @@ test('S1-S3: record at 1, warn at 2, stop and write report at 3', () => {
   const s = ev('s1', fail());
   assert.equal(s.continue, false);
   assert.match(s.stopReason, /LOOP-REPORT\.md/);
-  assert.match(s.hookSpecificOutput.additionalContext, /Loop detected.*Do not call any more tools/);
+  assert.match(s.hookSpecificOutput.additionalContext, /Loop detected.*Stop working on this now.*Reply to the user with this/s);
   // Claude Code ignores continue:false on PostToolUseFailure, so the next tool call is halted
   const h = ev('s1', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' } });
   assert.equal(h.continue, false);
