@@ -155,7 +155,28 @@ Fixtures: `test/fixtures/toolchains/` holds real output captured from gcc 13, cl
 | 116 | 19 MB log where every line is an error (210k diagnostics) | Stops examining after 5,000 diagnostics; 340 ms for a whole hook process | measured |
 | 107 | Upgrading from v0.2 | Ordinary output keeps its exact hash (21-case frozen corpus). A remembered build failure gets a new fingerprint once. `fingerprint: "legacy"` restores v0.2 hashing | T compat, legacy |
 
+## v0.3.1: findings from a tester's Unreal run (2026-12-02)
+
+| # | Case | Handling | Test |
+| --- | --- | --- | --- |
+| 117 | Session started in the home folder, build run as `cd <project> && Build.bat` | The project is found from the `cd` target (git root, or the nearest .uproject/.sln/package.json folder). The report and memory go there, and the stop message gives the absolute path | tester T01 |
+| 118 | Edits to project files from a home-started session | The project is found from the edited file's folder, so attempts are stored project-relative | T02 |
+| 119 | Session started in a real project, agent cds into a subfolder | Stays with the session's project (monorepos keep one memory) | T03 |
+| 120 | `cd /d "C:\x"`, `pushd`, `Set-Location -Path`, quoted paths | Parsed. A bare `cd x` with nothing after it is not a hint | T04 |
+| 121 | Unreal project with no git | `*.uproject` marks the root, even from a file deep in Source/ | T05 |
+| 122 | `~/.git` or `~/package.json` exists | The home folder is never a project root | T06 |
+| 123 | `cd` into a folder that doesn't exist | Falls back to the session folder | T07 |
+| 124 | An unrelated command failed before the loop | "What was tried" starts at the first failure of the repeated error, and says earlier steps were left out | T08 |
+| 125 | A different error in the middle of the loop | Not listed; counted as "N unrelated failed commands left out" | T09 |
+| 126 | Same-command stop with a different message each time | Every failure of that command is listed | T10 |
+| 127 | Last prompt was "build it again" or "yes" | The task is the first real request in the session, and the latest real instruction is shown separately | T11 |
+| 128 | After a stop, the agent wants to delete its own scratch file | Allowed: reading, and deleting files this session created with Write, for up to 3 calls. Any other call delivers the stop | T13, T15, T16 |
+| 129 | After a stop: deleting a file it didn't create, `rm -rf`, globs, chained commands, redirects, `git checkout` | Refused, and the stop is delivered | T14 |
+| 130 | The user needs to know what the stopped session changed | The stop message and the agent's suggested reply list the files changed, with created files marked | T12 |
+
 ## Known limits (not fixable from a hook)
+
+- A session started in the home folder is not briefed on a project's memory at start-up, because nothing in the session points at the project yet. The briefing works when the session starts in the project.
 
 - Edit validation failures ("string not found") never reach hooks (#17).
 - Loops with no tool calls at all, such as the model repeating "let me write the file" without calling a tool, are invisible to tool hooks. Loops that do call tools but never error are now bounded by `sameCall` and the budgets.

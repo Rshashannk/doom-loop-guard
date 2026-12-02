@@ -12,6 +12,7 @@ const { handle } = require('../lib/engine');
 const { renderReport, REPORT_HEADER } = require('../lib/report');
 const { readUsage } = require('../lib/budget');
 const { appendAudit, buildRecords } = require('../lib/audit');
+const { resolveProject } = require('../lib/project');
 
 function logError(env, err) {
   try {
@@ -21,12 +22,6 @@ function logError(env, err) {
   } catch { /* give up quietly */ }
 }
 
-function projectDirOf(input, env) {
-  for (const d of [env.CLAUDE_PROJECT_DIR, input.cwd]) {
-    try { if (d && fs.statSync(d).isDirectory()) return path.resolve(d); } catch { /* try next */ }
-  }
-  return process.cwd();
-}
 
 // Subagents share the parent's session id; keep their counters separate.
 function sessionKey(input) {
@@ -51,7 +46,7 @@ function reportTarget(projectDir, cfg) {
 
 function run(input, env = process.env, now = new Date().toISOString()) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const projectDir = projectDirOf(input, env);
+  const { projectDir, sessionDir } = resolveProject(input, env);
   const cfg = loadConfig(projectDir, env);
   if (cfg.off) return null;
   const { sid, key } = sessionKey(input);
@@ -74,7 +69,11 @@ function run(input, env = process.env, now = new Date().toISOString()) {
     const res = handle(input, {
       state, memory, cfg, now, projectDir,
       exists: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } },
-      reportPath: path.relative(projectDir, reportPath).split(path.sep).join('/'),
+      // relative when the project is the session's folder; absolute when the work
+      // happened somewhere else, so the user can find the report
+      reportPath: projectDir === sessionDir
+        ? path.relative(projectDir, reportPath).split(path.sep).join('/') : reportPath,
+      projectMoved: projectDir !== sessionDir,
     }) || {};
 
     // each write is independent: a read-only repo must not swallow the warning
